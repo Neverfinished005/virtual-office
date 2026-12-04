@@ -1,0 +1,89 @@
+# Virtual Office
+
+A pixel-art 2D office for a team: everyone has a department and role, sits at a desk and shows
+what they're working on. Walk around, flag issues with pasted screenshots, assign tasks and
+raise GitHub pull requests from inside the office.
+
+It's a static site with no build step, so it runs on GitHub Pages.
+
+## Run locally
+
+```bash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+ES modules need a server; opening `index.html` as a file won't work.
+
+## Deploy to GitHub Pages
+
+1. Push this repo to GitHub.
+2. Repo **Settings → Pages → Source: GitHub Actions**.
+3. Every push to `main` runs `.github/workflows/pages.yml` and publishes to
+   `https://<user>.github.io/<repo>/`.
+
+## Desktop apps (macOS, Windows, Linux)
+
+The same web app is wrapped with [Tauri 2](https://tauri.app) (`src-tauri/`), which uses each OS's
+built-in web view, so installers stay small.
+
+**Build on GitHub (all three platforms):** push a tag like `v0.1.0` (or run the
+*Desktop apps* workflow from the Actions tab). `.github/workflows/desktop.yml` builds:
+
+- macOS: `.dmg` for Apple Silicon and Intel
+- Windows: `.msi` and `.exe` installer
+- Linux: `.AppImage`, `.deb`, `.rpm`
+
+and attaches them to a **draft** GitHub Release for you to review and publish.
+
+**Build locally** (needs [Rust](https://rustup.rs) and [Node](https://nodejs.org)):
+
+```bash
+bash scripts/build-dist.sh
+npx @tauri-apps/cli@2 icon app-icon.png   # once, generates src-tauri/icons
+npx @tauri-apps/cli@2 build               # installer in src-tauri/target/release/bundle/
+# or: npx @tauri-apps/cli@2 dev           # run the app in a window
+```
+
+The builds are not code-signed yet: macOS will ask you to right-click → Open the first time, and
+Windows SmartScreen will show "More info → Run anyway". Signing needs an Apple Developer account
+and a Windows code-signing certificate.
+
+## Features (current)
+
+- Pixel office with rooms per department, a Main Hall, a Lounge and an Issues & PRs room.
+- Your avatar walks with arrow keys / WASD, click-to-walk or the on-screen pad. Walls and desks block you.
+- Walk into a room to see its status; walk up to someone and press **E** to open their card.
+- Profiles: name, department (Engineering, Design, Marketing, Sales, Leadership) and role.
+- Tasks: assign to anyone (including AI agents), move through To do → In progress → In review → Done.
+- Issues: title, area tag (Frontend / Backend / UI-UX / Content / Sales blocker), severity, details,
+  **pasted or dropped screenshot**, assignee. Optionally also opened as a GitHub issue.
+- Pull requests: raise a PR from an existing branch, link it to an office issue or task, add reviewers,
+  open as draft. Linked tasks move to *In review*; GitHub-linked issues get `Fixes #N`.
+  Open PRs are synced from GitHub every minute and shown on the PR board.
+
+## GitHub connection
+
+Settings (⚙) takes a repository (`owner/name`) and a **fine-grained personal access token**
+scoped to that repo with *Pull requests: read & write*, *Contents: read*, *Issues: read & write*.
+The token stays in the browser (session storage, or local storage if you tick "remember") and is
+sent only to `api.github.com`. Without a token everything works in demo mode.
+
+## Data
+
+Right now data lives in the browser's `localStorage` (`js/store.js`), so each person sees their own copy.
+Next step is a shared backend (planned: Supabase for auth with GitHub, Postgres, realtime presence
+and screenshot storage) so the whole team shares one office and avatars move live.
+
+## Code map
+
+| Path | What it is |
+| --- | --- |
+| `js/main.js` | App shell, movement loop, keyboard and click-to-walk |
+| `js/world.js` | Room layout, desks, furniture, collision |
+| `js/sprites.js` | Box-shadow pixel sprites |
+| `js/seed.js` | Demo people, tasks, issues, PRs |
+| `js/store.js` | localStorage store (swap for a backend later) |
+| `js/github.js` | GitHub REST calls (PRs, branches, issues) |
+| `js/components/` | Map, side panel, modals, Raise PR |
+| `vendor/preact-htm.module.js` | Preact + htm 3.1.1, vendored, no build needed |
