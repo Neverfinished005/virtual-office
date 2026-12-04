@@ -70,3 +70,21 @@ export function roomAt(x, y) {
   const fx = x + 16, fy = y + 40;
   return ROOMS.find((r) => fx > r.x && fx < r.x + r.w && fy > r.y && fy < r.y + r.h) || null;
 }
+
+// Walking route between two points: out through the current room's door, along the hallway,
+// in through the target room's door. Good enough for this layout (rooms open onto one hallway).
+const HALL_Y = 334;
+const doorX = (r) => r.x + r.dx + DOOR / 2 - 16;
+export function route(from, to) {
+  const a = roomAt(from.x, from.y), b = roomAt(to.x, to.y);
+  if (a === b) return [to];
+  const pts = [];
+  if (a) pts.push({ x: doorX(a), y: a.door === 'b' ? a.y + a.h - 70 : a.y + 20 }, { x: doorX(a), y: HALL_Y });
+  else pts.push({ x: from.x, y: HALL_Y });
+  if (b) pts.push({ x: doorX(b), y: HALL_Y }, { x: doorX(b), y: b.door === 'b' ? b.y + b.h - 70 : b.y + 20 });
+  pts.push(to);
+  return pts;
+}
+
+// Spots to walk to by name.
+export const SPOTS = { prBoard: { x: 1010, y: 440 }, issueBoard: { x: 900, y: 440 } };

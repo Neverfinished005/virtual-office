@@ -46,24 +46,49 @@ https://claude.ai/artifact/DZoaWi1DKEG9B53LuTWpkS
 - Tabs: Here / Tasks / PRs / Issues; assign tasks to people or AI agents; status cycling.
 - No console errors.
 
+### Shipped (2026-12-04)
+- `main` pushed. `pages.yml` deploy passed; live site loads with no console errors.
+- `desktop.yml` passed on all 4 jobs first try. Draft release **v0.1.0** holds: macOS dmg
+  (arm64 + x64), Windows msi + setup.exe, Linux AppImage/deb/rpm. Windows/Linux installers not yet opened on a real machine;
+  arm64 dmg tested on the owner's Mac (launches, office renders); release published as Latest.
+
+### Shared office (Supabase) — live on localhost, tested 2026-12-04
+- `js/backend.js`, `js/config.js`, `supabase/schema.sql`, setup guide `docs/SUPABASE_SETUP.md`.
+- Off until `js/config.js` has a URL + anon key; demo mode unchanged (re-tested, no console errors).
+- Sign in with GitHub (scope `read:user repo`; the provider token is reused for the GitHub API, so the
+  PAT field is now optional). Access = GitHub logins in `allowed_logins` (checked via `auth.identities`,
+  not editable user_metadata).
+- Data: tasks/issues/PRs in one `items` table (jsonb), `office` row (topic, repo), `profiles`.
+  Local `update()` is diffed and upserted; realtime postgres_changes merged back via `applyRemote`.
+- Presence: who's online via presence; positions via broadcast ~10/s; offline members sit greyed at desks.
+- Tested in Chrome with a dummy config + faked state (sign-in screen, live/offline avatars, sync error toast).
+  Real project: `hfdminbspsslwljdwpvb` (Tokyo, org "thebatman", free plan). GitHub OAuth app "Virtual Office"
+  (owner Neverfinished005, non-expiring user tokens since Supabase can't refresh GitHub provider tokens).
+  Redirect URLs: Pages, localhost:8000, tauri://localhost, http://tauri.localhost. Members: `neverfinished005`.
+  Tested in Chrome: sign-in → member check → profile saved → task/topic sync both ways between two tabs,
+  delete sync, GitHub API works with the sign-in token. Not yet tested: two *different* users (presence/avatars).
+- Known gaps: screenshots still stored inline (jsonb data URL), not a Storage bucket; desktop OAuth
+  redirect (tauri://localhost) untested; AI agents not shown in shared mode yet (comes with the MCP server).
+
 ### Written but NOT yet verified
 - Real GitHub mode (Settings → repo + token): list branches, create PR, request reviewers, create
   GitHub issue, sync open PRs every 60s. Test against a throwaway repo first.
-- Tauri desktop build + `desktop.yml` workflow (never run). Expect possible first-run fixes
-  (icon generation step, tauri-action CLI invocation, CSP).
-- `pages.yml` deploy (never run).
-
-### Blocker at handoff
-**Nothing has been pushed yet.** The repo exists on GitHub but is empty. The previous session ran
-inside another project whose settings deny `git push`, so the push has to happen from here.
+- Minor: Actions warn that Node 20 actions are deprecated (checkout@v4 etc.); bump when v5 versions exist.
 
 ## Next steps (in order)
 
-1. **Push**: `git push -u origin main` (there are local commits waiting).
-2. Check the **Pages** run (`gh run list`), open https://neverfinished005.github.io/virtual-office/
-   and smoke-test it.
-3. **Desktop build**: `gh workflow run desktop.yml`, watch with `gh run watch`, fix failures until all
-   4 matrix jobs pass. Then the owner reviews and publishes the draft release.
+**Priorities now follow `docs/PRODUCT-FOCUS.md`** (P0: the full loop on the map, real GitHub sync, MCP server).
+Built from the approved mockup (https://claude.ai/artifact/82aavtKzALRdqBuk5Uc2FR): "Needs you" tab + header
+button, issue stage track (Open → Agent → PR open → In review → Merged) with a timeline log, CI/review chips on PR
+board notes and cards, review bubble over you, agent approvals (raised hand, Allow/Deny), "Walk there" routing
+through doorways (`route()` in world.js). Approvals sync as `items.kind = 'approval'`. Logic in `js/loop.js`.
+
+
+1. (Done: macOS arm64 dmg launched fine on owner's Mac; v0.1.0 published.)
+2. Push so the live site uses the shared office. Add teammates to `allowed_logins` and test presence with a 2nd person.
+3. P0 next: real GitHub sync of PR status, reviews and CI checks into `ci`/`review` fields (UI already shows them);
+   MCP server for agents (needs Node, which this Mac lacks: decide TS-via-npx vs Python).
+- (Push, Pages check and desktop build are done; Supabase backend below is built and live.)
 4. **Shared backend (Supabase)** so the whole team shares one office:
    - Auth: GitHub OAuth (gives `provider_token` for PR/issue API calls; retire the PAT field).
    - Postgres tables: profiles (dept, role), tasks, issues, prs, topic; row-level security per workspace.

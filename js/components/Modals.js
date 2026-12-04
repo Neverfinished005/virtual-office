@@ -1,9 +1,12 @@
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.module.js';
-import { update, uid, resetDemo } from '../store.js';
+import { update, uid, resetDemo, myId } from '../store.js';
+import { SHARED } from '../config-state.js';
+import { signIn, signOut } from '../backend.js';
 import { DEPARTMENTS } from '../world.js';
 import { ISSUE_TAGS } from '../seed.js';
 import { readImage, imageFromClipboard } from '../util.js';
-import { getToken, setToken, isRepo, getViewer, getRepo, createIssue } from '../github.js';
+import { logLine } from '../loop.js';
+import { getToken, getPat, getOAuthToken, setToken, isRepo, getViewer, getRepo, createIssue } from '../github.js';
 
 export function Modal({ title, onClose, children, onPaste }) {
   const ref = useRef();
@@ -23,6 +26,35 @@ export function Modal({ title, onClose, children, onPaste }) {
     </div>`;
 }
 
+// Shown in shared mode until you're signed in and let in.
+export function AuthModal({ auth }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    const { error } = await signIn();
+    if (error) { setErr(error.message); setBusy(false); }
+  };
+  const body = {
+    loading: html`<p class="muted" style=${{ margin: 0 }}>Opening the office…</p>`,
+    signedOut: html`
+      <p class="muted" style=${{ margin: 0 }}>Sign in with your GitHub account to join your team's office. The same sign-in lets you raise pull requests from here.</p>
+      ${err && html`<div class="err">${err}</div>`}
+      <button class="px-btn primary" onClick=${go} disabled=${busy}>${busy ? 'Opening GitHub…' : 'Sign in with GitHub'}</button>`,
+    denied: html`
+      <p style=${{ margin: 0 }}>You're signed in as <b>${auth.login || 'unknown'}</b>, but this office hasn't let you in yet.</p>
+      <p class="muted" style=${{ margin: 0 }}>Ask the office owner to add your GitHub login to the members list.</p>
+      <button class="px-btn light" onClick=${signOut}>Sign out</button>`,
+    error: html`
+      <div class="err">${auth.error || 'Something went wrong.'}</div>
+      <div class="row"><button class="px-btn primary grow" onClick=${() => location.reload()}>Try again</button>
+        <button class="px-btn light" onClick=${signOut}>Sign out</button></div>`,
+  }[auth.status];
+  return html`<${Modal} title="Virtual Office">${body}<//>`;
+}
+
+const STATUS_CHOICES = [['focus', 'Focus'], ['meeting', 'In a meeting'], ['away', 'Away']];
+
 const ROLE_HINTS = {
   Engineering: ['Frontend Developer', 'Backend Developer', 'Full-stack Developer', 'QA Engineer', 'DevOps'],
   Design: ['UI/UX Designer', 'Product Designer', 'Graphic Designer'],
@@ -31,14 +63,16 @@ const ROLE_HINTS = {
   Leadership: ['Founder', 'Product Lead', 'Team Lead'],
 };
 
-export function ProfileModal({ profile, onClose }) {
-  const [name, setName] = useState(profile?.name || '');
+export function ProfileModal({ profile, defaultName = '', onClose }) {
+  const [name, setName] = useState(profile?.name || defaultName);
   const [dept, setDept] = useState(profile?.dept || 'Engineering');
   const [role, setRole] = useState(profile?.role || '');
+  const [doing, setDoing] = useState(profile?.doing || '');
+  const [status, setStatus] = useState(profile?.status || 'focus');
   const save = (e) => {
     e.preventDefault();
     if (!name.trim() || !role.trim()) return;
-    update(() => ({ profile: { name: name.trim(), dept, role: role.trim() } }));
+    update(() => ({ profile: { name: name.trim(), dept, role: role.trim(), doing: doing.trim(), status } }));
     onClose?.();
   };
   return html`
@@ -53,6 +87,12 @@ export function ProfileModal({ profile, onClose }) {
         <label class="field"><span>Role</span>
           <input list="role-hints" value=${role} onInput=${(e) => setRole(e.target.value)} placeholder="e.g. Frontend Developer" required />
           <datalist id="role-hints">${(ROLE_HINTS[dept] || []).map((r) => html`<option value=${r} />`)}</datalist></label>
+        <label class="field"><span>Working on now</span>
+          <input value=${doing} onInput=${(e) => setDoing(e.target.value)} placeholder="e.g. Checkout buttons" maxlength="40" /></label>
+        <label class="field"><span>Status</span>
+          <select value=${status} onChange=${(e) => setStatus(e.target.value)}>
+            ${STATUS_CHOICES.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+          </select></label>
         <button class="px-btn primary" type="submit">${profile ? 'Save' : 'Enter the office'}</button>
       </form>
     <//>`;
@@ -60,7 +100,8 @@ export function ProfileModal({ profile, onClose }) {
 
 export function SettingsModal({ state, onClose, onEditProfile }) {
   const [repo, setRepo] = useState(state.settings.repo || '');
-  const [token, setTok] = useState(getToken());
+  const [token, setTok] = useState(getPat());
+  const usingSignIn = SHARED && !!getOAuthToken();
   const [remember, setRemember] = useState(!!localStorage.getItem('virtual-office:gh-token'));
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +111,7 @@ export function SettingsModal({ state, onClose, onEditProfile }) {
     if (repo && !isRepo(repo)) return setMsg({ err: 'Repository must look like owner/name.' });
     setToken(token, remember);
     update((s) => ({ settings: { ...s.settings, repo: repo.trim() } }));
-    if (!token) return setMsg({ ok: 'Saved. Without a token, PRs are demo-only.' });
+    if (!getToken()) return setMsg({ ok: 'Saved. Without a token, PRs are demo-only.' });
     setBusy(true);
     try {
       const me = await getViewer();
@@ -87,9 +128,12 @@ export function SettingsModal({ state, onClose, onEditProfile }) {
       <div class="label">YOU</div>
       <div class="row"><span class="grow">${state.profile?.name} · ${state.profile?.role} · ${state.profile?.dept}</span>
         <button class="px-btn light" onClick=${onEditProfile}>Edit profile</button></div>
+      ${SHARED && html`<div class="row"><span class="muted grow">Signed in with GitHub as ${state.auth.login}</span>
+        <button class="px-btn light" onClick=${signOut}>Sign out</button></div>`}
       <div class="label">GITHUB (FOR RAISING PULL REQUESTS)</div>
-      <label class="field"><span>Repository (owner/name)</span><input value=${repo} onInput=${(e) => setRepo(e.target.value)} placeholder="your-org/your-app" /></label>
-      <label class="field"><span>Personal access token</span>
+      <label class="field"><span>Repository (owner/name)${SHARED ? ' · shared with the whole office' : ''}</span><input value=${repo} onInput=${(e) => setRepo(e.target.value)} placeholder="your-org/your-app" /></label>
+      ${usingSignIn && html`<p class="muted" style=${{ margin: 0 }}>PRs and issues use your GitHub sign-in. A token below is only needed to override it.</p>`}
+      <label class="field"><span>Personal access token${usingSignIn ? ' (optional)' : ''}</span>
         <input type="password" value=${token} onInput=${(e) => setTok(e.target.value)} placeholder="github_pat_…" autocomplete="off" /></label>
       <p class="muted" style=${{ margin: 0 }}>Use a fine-grained token limited to this repo with <b>Pull requests: read and write</b>, <b>Contents: read</b> and <b>Issues: read and write</b>. It's stored only in this browser and sent only to api.github.com.</p>
       <label class="row" style=${{ fontSize: '14px' }}><input type="checkbox" checked=${remember} onChange=${(e) => setRemember(e.target.checked)} /> Remember on this device (otherwise cleared when the tab closes)</label>
@@ -97,7 +141,7 @@ export function SettingsModal({ state, onClose, onEditProfile }) {
       ${msg?.ok && html`<div class="ok">${msg.ok}</div>`}
       <div class="row">
         <button class="px-btn primary grow" onClick=${save} disabled=${busy}>${busy ? 'Checking…' : 'Save & test connection'}</button>
-        <button class="px-btn light" onClick=${() => { if (confirmReset()) { resetDemo(); onClose(); } }}>Reset demo data</button>
+        ${!SHARED && html`<button class="px-btn light" onClick=${() => { if (confirmReset()) { resetDemo(); onClose(); } }}>Reset demo data</button>`}
       </div>
     <//>`;
 }
@@ -143,6 +187,7 @@ export function ReportIssueModal({ state, people, onClose }) {
     const issue = {
       id: uid(), title: title.trim(), tag, sev, desc: desc.trim(), screenshot: shot,
       reporter: state.profile.name, reporterDept: state.profile.dept, status: 'open', assignee, createdAt: new Date().toISOString(),
+      log: [logLine(`${state.profile.name} reported it${shot ? ' with a screenshot' : ''}`), ...(assignee ? [logLine(`Assigned to ${people.find((p) => p.id === assignee)?.name || 'me'}`)] : [])],
     };
     try {
       if (toGithub && canGithub) {
@@ -189,7 +234,7 @@ export function ReportIssueModal({ state, people, onClose }) {
 
 export function AssignTaskModal({ people, assignee: initial, onClose }) {
   const [title, setTitle] = useState('');
-  const [assignee, setAssignee] = useState(initial || 'me');
+  const [assignee, setAssignee] = useState(initial || myId());
   const submit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -201,7 +246,7 @@ export function AssignTaskModal({ people, assignee: initial, onClose }) {
       <form onSubmit=${submit} style=${{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <label class="field"><span>Task</span><input value=${title} onInput=${(e) => setTitle(e.target.value)} placeholder="e.g. Write tests for refund endpoint" /></label>
         <label class="field"><span>Assign to</span><select value=${assignee} onChange=${(e) => setAssignee(e.target.value)}>
-          <option value="me">Me</option>
+          <option value=${myId()}>Me</option>
           ${people.map((p) => html`<option value=${p.id}>${p.name} · ${p.role}</option>`)}</select></label>
         <button class="px-btn primary" type="submit">Assign</button>
       </form>

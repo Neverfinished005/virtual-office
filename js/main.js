@@ -1,12 +1,15 @@
 import { html, render, useState, useEffect, useRef, useCallback } from '../vendor/preact-htm.module.js';
-import { useStore, update } from './store.js';
+import { useStore, update, isMe } from './store.js';
 import { SEED_PEOPLE } from './seed.js';
-import { SPAWN, DEPT_COLORS, blocked, roomAt } from './world.js';
+import { SPAWN, DEPT_COLORS, DESKS, SPOTS, blocked, roomAt, route } from './world.js';
+import { needsMe } from './loop.js';
+import { SHARED } from './config-state.js';
+import { startBackend, move } from './backend.js';
 import { human } from './sprites.js';
 import { getToken, isRepo, listOpenPulls, toPr } from './github.js';
 import { OfficeMap } from './components/OfficeMap.js';
 import { SidePanel } from './components/SidePanel.js';
-import { ProfileModal, SettingsModal, ReportIssueModal, AssignTaskModal } from './components/Modals.js';
+import { AuthModal, ProfileModal, SettingsModal, ReportIssueModal, AssignTaskModal } from './components/Modals.js';
 import { RaisePrModal } from './components/RaisePr.js';
 
 const SPEED = 3; // px per frame
@@ -45,23 +48,47 @@ function usePrSync(state) {
   return { connected, loading, error, refresh };
 }
 
+const HAIRS = ['#1C1917', '#3F2A1D', '#7C2D12', '#A16207', '#422006', '#D6D3D1'];
+const hairFor = (id = '') => HAIRS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HAIRS.length];
+
+// Shared office: people online stand where they are; everyone else sits greyed out at a desk.
+function sharedPeople(state) {
+  const me = state.auth.userId;
+  const online = new Map(state.online.map((o) => [o.id, o]));
+  const others = state.members.filter((m) => m.id !== me).sort((a, b) => a.name.localeCompare(b.name));
+  const look = (m) => ({ shirt: DEPT_COLORS[m.dept] || '#7C3AED', hair: hairFor(m.id) });
+  let desk = 0;
+  const list = others.map((m) => {
+    const o = online.get(m.id);
+    if (o) return { ...m, ...o, ...look(o), kind: 's', live: true };
+    const d = DESKS[desk++ % DESKS.length];
+    return { ...m, ...look(m), status: 'offline', kind: 'd', x: d.x + 30, y: d.y - 40 };
+  });
+  // Online but no saved profile yet (just signed up).
+  for (const o of state.online) if (!others.some((m) => m.id === o.id)) list.push({ ...o, ...look(o), kind: 's', live: true });
+  return list;
+}
+
 function App() {
   const state = useStore();
-  const people = SEED_PEOPLE; // replaced by live presence once the realtime backend lands
-  const [selected, setSelected] = useState({ type: 'person', id: 'priya' });
-  const [tab, setTab] = useState('here');
+  const asks = new Map((state.approvals || []).filter((a) => a.status === 'pending').map((a) => [a.agent, a.question]));
+  const people = (SHARED ? sharedPeople(state) : SEED_PEOPLE).map((p) => (asks.has(p.id) ? { ...p, ask: asks.get(p.id) } : p));
+  const needs = needsMe(state);
+  const [selected, setSelected] = useState(SHARED ? { type: 'none', id: '' } : { type: 'person', id: 'priya' });
+  const [tab, setTab] = useState('needs');
   const [modal, setModal] = useState(null);
   const [, setTick] = useState(0);
 
   const pos = useRef({ ...SPAWN });
   const frame = useRef(0);
   const keys = useRef(new Set());
-  const target = useRef(null);
+  const path = useRef([]); // waypoints to walk through
   const mapRef = useRef();
   const wrapRef = useRef();
   const modalRef = useRef(null);
   const talkRef = useRef(() => {});
-  modalRef.current = modal || (!state.profile ? 'profile' : null);
+  const authReady = !SHARED || state.auth.status === 'ready';
+  modalRef.current = modal || (!authReady ? 'auth' : !state.profile ? 'profile' : null);
 
   const nearest = () => {
     let best = null, bd = TALK_RANGE;
@@ -78,7 +105,7 @@ function App() {
     const down = (e) => {
       if (modalRef.current || isTyping(e.target)) return;
       const k = e.key.toLowerCase();
-      if (DIRS[k]) { e.preventDefault(); keys.current.add(k); target.current = null; }
+      if (DIRS[k]) { e.preventDefault(); keys.current.add(k); path.current = []; }
       else if (k === 'e') talkRef.current();
     };
     const up = (e) => keys.current.delete(e.key.toLowerCase());
@@ -100,9 +127,10 @@ function App() {
       keys.current.forEach((k) => { dx += DIRS[k][0]; dy += DIRS[k][1]; });
       if (dx || dy) {
         const n = Math.hypot(dx, dy); dx = (dx / n) * SPEED; dy = (dy / n) * SPEED;
-      } else if (target.current) {
-        const ex = target.current.x - pos.current.x, ey = target.current.y - pos.current.y, dist = Math.hypot(ex, ey);
-        if (dist < SPEED) target.current = null;
+      } else if (path.current.length) {
+        const t = path.current[0];
+        const ex = t.x - pos.current.x, ey = t.y - pos.current.y, dist = Math.hypot(ex, ey);
+        if (dist < SPEED) path.current.shift();
         else { dx = (ex / dist) * SPEED; dy = (ey / dist) * SPEED; }
       }
       if (dx || dy) {
@@ -110,11 +138,12 @@ function App() {
         let moved = false;
         if (dx && !blocked(p.x + dx, p.y)) { p.x += dx; moved = true; }
         if (dy && !blocked(p.x, p.y + dy)) { p.y += dy; moved = true; }
-        if (!moved) target.current = null;
+        if (!moved) path.current = [];
         else {
           walked += SPEED;
           if (walked >= 12) { walked = 0; frame.current ^= 1; }
           keepVisible();
+          move(p.x, p.y);
           setTick((t) => t + 1);
         }
       }
@@ -131,9 +160,10 @@ function App() {
 
   const onFloorClick = (e) => {
     const r = mapRef.current.getBoundingClientRect();
-    target.current = { x: e.clientX - r.left - 16, y: e.clientY - r.top - 40 };
+    path.current = [{ x: e.clientX - r.left - 16, y: e.clientY - r.top - 40 }];
   };
-  const nudge = (dx, dy) => { target.current = { x: pos.current.x + dx, y: pos.current.y + dy }; };
+  const nudge = (dx, dy) => { path.current = [{ x: pos.current.x + dx, y: pos.current.y + dy }]; };
+  const walkTo = (spot) => { const to = SPOTS[spot] || spot; if (to) path.current = route(pos.current, to); };
   const open = (kind, data = {}) => setModal({ kind, data });
   const close = () => setModal(null);
   const prSync = usePrSync(state);
@@ -143,7 +173,8 @@ function App() {
   const near = nearest();
   const me = {
     x: Math.round(pos.current.x), y: Math.round(pos.current.y), name: profile ? `${profile.name} (you)` : 'YOU',
-    sprite: human(DEPT_COLORS[profile?.dept] || '#7C3AED', '#422006', frame.current),
+    ask: needs.reviews.length ? `Review asked · ${needs.reviews[0].number ? `PR #${needs.reviews[0].number}` : needs.reviews[0].title.slice(0, 24)}` : '',
+    sprite: human(DEPT_COLORS[profile?.dept] || '#7C3AED', SHARED ? hairFor(state.auth.userId) : '#422006', frame.current),
   };
 
   return html`
@@ -151,7 +182,8 @@ function App() {
       <header class="hud">
         <div class="brand"><div class="brand-mark">O</div>Virtual Office</div>
         <div class="topic"><b>TOPIC OF THE DAY</b><span style=${{ fontSize: '16px' }}>${state.topic.text}</span><span class="meta">${state.topic.meta}</span></div>
-        <button class="px-btn" onClick=${() => setTab('tasks')}>My tasks (${state.tasks.filter((t) => t.assignee === 'me' && t.status !== 'done').length})</button>
+        <button class=${`px-btn${needs.count ? ' yellow' : ''}`} onClick=${() => setTab('needs')}>Needs you · ${needs.count}</button>
+        <button class="px-btn" onClick=${() => setTab('tasks')}>My tasks (${state.tasks.filter((t) => isMe(t.assignee) && t.status !== 'done').length})</button>
         <button class="px-btn" onClick=${() => open('pr')}>Raise PR</button>
         <button class="px-btn primary" onClick=${() => open('issue')}>+ Report issue</button>
         <button class="px-btn" aria-label="Settings" onClick=${() => open('settings')}>⚙</button>
@@ -163,11 +195,13 @@ function App() {
             selected=${selected} onSelect=${(t, id) => { onSelect(t, id); setTab('here'); }} onFloorClick=${onFloorClick} mapRef=${mapRef} />
         </div>
         <${SidePanel} state=${state} people=${people} selected=${selected} tab=${tab} setTab=${setTab} onSelect=${onSelect}
-          open=${open} nudge=${nudge} talk=${() => talkRef.current()} prSync=${prSync}
+          open=${open} nudge=${nudge} walkTo=${walkTo} talk=${() => talkRef.current()} prSync=${prSync}
           here=${{ room: room ? room.name : 'Hallway', note: room ? room.note : 'Walk through a doorway to enter a room', near }} />
       </div>
 
-      ${!profile && html`<${ProfileModal} profile=${null} />`}
+      ${!authReady && html`<${AuthModal} auth=${state.auth} />`}
+      ${authReady && !profile && html`<${ProfileModal} profile=${null} defaultName=${SHARED ? state.auth.login : ''} />`}
+      ${state.syncError && html`<div class="err toast" role="alert" onClick=${() => update(() => ({ syncError: '' }))}>${state.syncError} (click to dismiss)</div>`}
       ${modal?.kind === 'profile' && html`<${ProfileModal} profile=${profile} onClose=${close} />`}
       ${modal?.kind === 'settings' && html`<${SettingsModal} state=${state} onClose=${() => { close(); prSync.refresh(); }} onEditProfile=${() => open('profile')} />`}
       ${modal?.kind === 'issue' && html`<${ReportIssueModal} state=${state} people=${people}
@@ -189,4 +223,5 @@ if (window.__TAURI__?.opener) {
   });
 }
 
+startBackend(SPAWN);
 render(html`<${App} />`, document.getElementById('app'));

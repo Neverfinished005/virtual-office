@@ -68,12 +68,16 @@ Settings (⚙) takes a repository (`owner/name`) and a **fine-grained personal a
 scoped to that repo with *Pull requests: read & write*, *Contents: read*, *Issues: read & write*.
 The token stays in the browser (session storage, or local storage if you tick "remember") and is
 sent only to `api.github.com`. Without a token everything works in demo mode.
+In the shared office, "Sign in with GitHub" provides the token, so nobody has to paste one.
 
 ## Data
 
-Right now data lives in the browser's `localStorage` (`js/store.js`), so each person sees their own copy.
-Next step is a shared backend (planned: Supabase for auth with GitHub, Postgres, realtime presence
-and screenshot storage) so the whole team shares one office and avatars move live.
+Two modes, picked by `js/config.js`:
+
+- **Demo** (config empty): data lives in the browser's `localStorage`, each person has their own copy.
+- **Shared office** (Supabase URL + anon key set): sign in with GitHub, only logins listed in
+  `allowed_logins` get in, tasks/issues/PRs/topic live in Postgres and update live for everyone,
+  and avatars of people online move in real time. Setup: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md).
 
 ## Code map
 
@@ -83,7 +87,11 @@ and screenshot storage) so the whole team shares one office and avatars move liv
 | `js/world.js` | Room layout, desks, furniture, collision |
 | `js/sprites.js` | Box-shadow pixel sprites |
 | `js/seed.js` | Demo people, tasks, issues, PRs |
-| `js/store.js` | localStorage store (swap for a backend later) |
+| `js/store.js` | App state (`getState/update/useStore`); localStorage in demo mode |
+| `js/config.js` | Supabase URL + anon key (empty = demo mode) |
+| `js/backend.js` | Supabase: GitHub sign-in, load/save sync, realtime changes, live avatars |
 | `js/github.js` | GitHub REST calls (PRs, branches, issues) |
+| `supabase/schema.sql` | Tables, access rules (RLS) and realtime setup; run once in Supabase |
 | `js/components/` | Map, side panel, modals, Raise PR |
 | `vendor/preact-htm.module.js` | Preact + htm 3.1.1, vendored, no build needed |
+| `vendor/supabase.js` | supabase-js 2.120.0 UMD build, vendored |

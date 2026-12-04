@@ -4,6 +4,7 @@ import { ISSUE_TAGS } from '../seed.js';
 import { slug } from '../util.js';
 import { getToken, isRepo, getRepo, listBranches, createPull, requestReviewers, toPr } from '../github.js';
 import { Modal } from './Modals.js';
+import { logLine } from '../loop.js';
 
 // Raise a pull request from an existing branch, optionally linked to an office issue or task.
 export function RaisePrModal({ state, linkTo, onClose }) {
@@ -69,17 +70,18 @@ export function RaisePrModal({ state, linkTo, onClose }) {
           try { await requestReviewers(repo, gp.number, names); }
           catch (re) { reviewNote = ` The PR was opened but reviewers could not be added: ${re.message}`; }
         }
-        pr = { ...toPr(gp), linked, reviewers: names };
+        pr = { ...toPr(gp), linked, reviewers: names, review: names.length ? 'requested' : '' };
         setDone({ pr, note: reviewNote });
       } else {
         pr = { id: uid(), number: 0, title: title.trim(), head: head.trim(), base: base.trim(), author: state.profile.name, url: '',
-          state: draft ? 'draft' : 'open', linked, reviewers: reviewers.split(',').map((s) => s.trim()).filter(Boolean),
+          state: draft ? 'draft' : 'open', linked, reviewers: reviewers.split(',').map((s) => s.trim()).filter(Boolean), review: reviewers.trim() ? 'requested' : '',
           createdAt: new Date().toISOString(), source: 'demo' };
         setDone({ pr, note: '' });
       }
       update((s) => ({
         prs: [pr, ...s.prs.filter((p) => p.id !== pr.id)],
         tasks: s.tasks.map((t) => (t.id === linked && t.status !== 'done' ? { ...t, status: 'review' } : t)),
+        issues: s.issues.map((i) => (i.id === linked ? { ...i, log: [...(i.log || []), logLine(`${pr.number ? `PR #${pr.number}` : 'PR'} opened by ${s.profile?.name || 'someone'}`)] } : i)),
       }));
     } catch (e2) {
       setErr(e2.message);

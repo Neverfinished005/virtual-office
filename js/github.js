@@ -1,11 +1,17 @@
 // Minimal GitHub REST client, called straight from the browser (api.github.com allows CORS).
-// The token is a personal access token the user pastes in Settings. It never leaves the browser
-// except in requests to api.github.com.
+// The token is either a personal access token pasted in Settings or, in the shared office, the
+// token from "Sign in with GitHub". It never leaves the browser except in requests to api.github.com.
 const API = 'https://api.github.com';
 const TOKEN_KEY = 'virtual-office:gh-token';
+const OAUTH_KEY = 'virtual-office:gh-oauth';
 
-export function getToken() {
-  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
+export const getPat = () => sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
+export const getOAuthToken = () => localStorage.getItem(OAUTH_KEY) || '';
+export const getToken = () => getPat() || getOAuthToken();
+
+export function setOAuthToken(token) {
+  if (token) localStorage.setItem(OAUTH_KEY, token);
+  else localStorage.removeItem(OAUTH_KEY);
 }
 
 export function setToken(token, remember) {
