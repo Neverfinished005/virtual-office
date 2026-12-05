@@ -1,14 +1,14 @@
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.module.js';
 import { update, uid, resetDemo, myId } from '../store.js';
 import { SHARED } from '../config-state.js';
-import { signIn, signOut } from '../backend.js';
+import { signIn, signOut, chooseOffice } from '../backend.js';
 import { DEPARTMENTS } from '../world.js';
 import { ISSUE_TAGS } from '../seed.js';
 import { readImage, imageFromClipboard } from '../util.js';
 import { logLine } from '../loop.js';
 import { getToken, getPat, getOAuthToken, setToken, isRepo, getViewer, getRepo, createIssue } from '../github.js';
 
-export function Modal({ title, onClose, children, onPaste }) {
+export function Modal({ title, onClose, children, onPaste, wide }) {
   const ref = useRef();
   useEffect(() => {
     ref.current?.querySelector('input, select, textarea, button')?.focus();
@@ -18,7 +18,7 @@ export function Modal({ title, onClose, children, onPaste }) {
   }, []);
   return html`
     <div class="overlay" onClick=${(e) => { if (e.target === e.currentTarget && onClose) onClose(); }} onPaste=${onPaste}>
-      <div class="px-card modal" role="dialog" aria-modal="true" aria-label=${title} ref=${ref}>
+      <div class=${`px-card modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label=${title} ref=${ref}>
         <div class="row"><h2 class="grow" style=${{ fontSize: '22px' }}>${title}</h2>
           ${onClose && html`<button class="px-btn light" onClick=${onClose} aria-label="Close">✕</button>`}</div>
         ${children}
@@ -41,10 +41,6 @@ export function AuthModal({ auth }) {
       <p class="muted" style=${{ margin: 0 }}>Sign in with your GitHub account to join your team's office. The same sign-in lets you raise pull requests from here.</p>
       ${err && html`<div class="err">${err}</div>`}
       <button class="px-btn primary" onClick=${go} disabled=${busy}>${busy ? 'Opening GitHub…' : 'Sign in with GitHub'}</button>`,
-    denied: html`
-      <p style=${{ margin: 0 }}>You're signed in as <b>${auth.login || 'unknown'}</b>, but this office hasn't let you in yet.</p>
-      <p class="muted" style=${{ margin: 0 }}>Ask the office owner to add your GitHub login to the members list.</p>
-      <button class="px-btn light" onClick=${signOut}>Sign out</button>`,
     error: html`
       <div class="err">${auth.error || 'Something went wrong.'}</div>
       <div class="row"><button class="px-btn primary grow" onClick=${() => location.reload()}>Try again</button>
@@ -98,7 +94,7 @@ export function ProfileModal({ profile, defaultName = '', onClose }) {
     <//>`;
 }
 
-export function SettingsModal({ state, onClose, onEditProfile }) {
+export function SettingsModal({ state, onClose, onEditProfile, onPeople }) {
   const [repo, setRepo] = useState(state.settings.repo || '');
   const [token, setTok] = useState(getPat());
   const usingSignIn = SHARED && !!getOAuthToken();
@@ -129,7 +125,11 @@ export function SettingsModal({ state, onClose, onEditProfile }) {
       <div class="row"><span class="grow">${state.profile?.name} · ${state.profile?.role} · ${state.profile?.dept}</span>
         <button class="px-btn light" onClick=${onEditProfile}>Edit profile</button></div>
       ${SHARED && html`<div class="row"><span class="muted grow">Signed in with GitHub as ${state.auth.login}</span>
-        <button class="px-btn light" onClick=${signOut}>Sign out</button></div>`}
+        <button class="px-btn light" onClick=${signOut}>Sign out</button></div>
+      <div class="label">OFFICE</div>
+      <div class="row"><span class="grow">${state.office?.name}${state.office?.isAdmin ? ' · admin' : ''}</span>
+        <button class="px-btn light" onClick=${onPeople}>${state.office?.isAdmin ? 'Invite & members' : 'Members'}</button>
+        <button class="px-btn light" onClick=${() => { onClose(); chooseOffice(); }}>Switch office</button></div>`}
       <div class="label">GITHUB (FOR RAISING PULL REQUESTS)</div>
       <label class="field"><span>Repository (owner/name)${SHARED ? ' · shared with the whole office' : ''}</span><input value=${repo} onInput=${(e) => setRepo(e.target.value)} placeholder="your-org/your-app" /></label>
       ${usingSignIn && html`<p class="muted" style=${{ margin: 0 }}>PRs and issues use your GitHub sign-in. A token below is only needed to override it.</p>`}

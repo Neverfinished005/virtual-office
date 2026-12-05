@@ -14,7 +14,7 @@ let syncHook = null;
 function emptyShared() {
   return {
     version: 1, profile: null, settings: { repo: '' }, topic: { text: '', meta: '' },
-    tasks: [], issues: [], prs: [], approvals: [], members: [], online: [],
+    tasks: [], issues: [], prs: [], approvals: [], members: [], online: [], office: null, offices: [],
     auth: { status: 'loading', userId: '', login: '' },
   };
 }

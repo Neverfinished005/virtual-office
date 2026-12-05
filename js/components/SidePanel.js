@@ -2,6 +2,7 @@ import { html } from '../../vendor/preact-htm.module.js';
 import { update, myId, isMe } from '../store.js';
 import { STATUS, ISSUE_TAGS, STAGES, issueStage } from '../seed.js';
 import { needsMe, reviewerIsMe, logIssue, answerApproval } from '../loop.js';
+import { letIn, removeMember } from '../backend.js';
 import { CI_CHIP, REVIEW_CHIP } from './OfficeMap.js';
 import { human, robot } from '../sprites.js';
 import { timeAgo } from '../util.js';
@@ -148,6 +149,15 @@ export function SidePanel(props) {
               </div>
             </div>`)}
           ${needs.approvals.map((a) => html`<${ApprovalBox} a=${a} people=${people} />`)}
+          ${needs.joins.map((m) => html`
+            <div class="need ask">
+              <span class="kind">WANTS TO JOIN</span>
+              <span style=${{ fontSize: '15px' }}><b>${m.login || m.name}</b> asked to join this office</span>
+              <div class="row">
+                <button class="px-btn" style=${{ background: '#15803D' }} onClick=${() => letIn(m.id)}>Let in</button>
+                <button class="px-btn light" onClick=${() => removeMember(m.id)}>Decline</button>
+              </div>
+            </div>`)}
           ${needs.issues.map((i) => html`
             <button class="need" style=${{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick=${() => pick('issue', i.id)}>
               <span class="kind">ASSIGNED TO YOU · ISSUE</span>

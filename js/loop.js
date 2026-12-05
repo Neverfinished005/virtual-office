@@ -15,7 +15,8 @@ export function needsMe(state) {
   const reviews = state.prs.filter((p) => isOpenPr(p) && p.review !== 'approved' && reviewerIsMe(p, state));
   const approvals = (state.approvals || []).filter((a) => a.status === 'pending');
   const issues = state.issues.filter((i) => i.status === 'open' && isMe(i.assignee));
-  return { reviews, approvals, issues, count: reviews.length + approvals.length + issues.length };
+  const joins = state.office?.isAdmin ? (state.members || []).filter((m) => m.access === 'pending') : [];
+  return { reviews, approvals, issues, joins, count: reviews.length + approvals.length + issues.length + joins.length };
 }
 
 export const logLine = (text) => ({ at: new Date().toISOString(), text });

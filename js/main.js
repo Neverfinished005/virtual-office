@@ -4,12 +4,13 @@ import { SEED_PEOPLE } from './seed.js';
 import { SPAWN, DEPT_COLORS, DESKS, SPOTS, blocked, roomAt, route } from './world.js';
 import { needsMe } from './loop.js';
 import { SHARED } from './config-state.js';
-import { startBackend, move } from './backend.js';
+import { startBackend, move, chooseOffice } from './backend.js';
 import { human } from './sprites.js';
 import { getToken, isRepo, listOpenPulls, toPr } from './github.js';
 import { OfficeMap } from './components/OfficeMap.js';
 import { SidePanel } from './components/SidePanel.js';
 import { AuthModal, ProfileModal, SettingsModal, ReportIssueModal, AssignTaskModal } from './components/Modals.js';
+import { OfficeGate, InviteModal } from './components/Offices.js';
 import { RaisePrModal } from './components/RaisePr.js';
 
 const SPEED = 3; // px per frame
@@ -55,7 +56,7 @@ const hairFor = (id = '') => HAIRS[[...id].reduce((h, c) => (h * 31 + c.charCode
 function sharedPeople(state) {
   const me = state.auth.userId;
   const online = new Map(state.online.map((o) => [o.id, o]));
-  const others = state.members.filter((m) => m.id !== me).sort((a, b) => a.name.localeCompare(b.name));
+  const others = state.members.filter((m) => m.id !== me && m.access === 'active').sort((a, b) => a.name.localeCompare(b.name));
   const look = (m) => ({ shirt: DEPT_COLORS[m.dept] || '#7C3AED', hair: hairFor(m.id) });
   let desk = 0;
   const list = others.map((m) => {
@@ -65,7 +66,7 @@ function sharedPeople(state) {
     return { ...m, ...look(m), status: 'offline', kind: 'd', x: d.x + 30, y: d.y - 40 };
   });
   // Online but no saved profile yet (just signed up).
-  for (const o of state.online) if (!others.some((m) => m.id === o.id)) list.push({ ...o, ...look(o), kind: 's', live: true });
+  for (const o of state.online) if (!others.some((m) => m.id === o.id) && o.id !== me) list.push({ ...o, ...look(o), kind: 's', live: true });
   return list;
 }
 
@@ -180,12 +181,16 @@ function App() {
   return html`
     <div class="app">
       <header class="hud">
-        <div class="brand"><div class="brand-mark">O</div>Virtual Office</div>
+        ${SHARED && state.office
+          ? html`<button class="brand office-switch" title="Switch office" onClick=${() => chooseOffice()}>
+              <div class="brand-mark" style=${{ background: state.office.color }}>${state.office.name.slice(0, 1).toUpperCase()}</div>${state.office.name} ▾</button>`
+          : html`<div class="brand"><div class="brand-mark">O</div>Virtual Office</div>`}
         <div class="topic"><b>TOPIC OF THE DAY</b><span style=${{ fontSize: '16px' }}>${state.topic.text}</span><span class="meta">${state.topic.meta}</span></div>
         <button class=${`px-btn${needs.count ? ' yellow' : ''}`} onClick=${() => setTab('needs')}>Needs you · ${needs.count}</button>
         <button class="px-btn" onClick=${() => setTab('tasks')}>My tasks (${state.tasks.filter((t) => isMe(t.assignee) && t.status !== 'done').length})</button>
         <button class="px-btn" onClick=${() => open('pr')}>Raise PR</button>
         <button class="px-btn primary" onClick=${() => open('issue')}>+ Report issue</button>
+        ${SHARED && state.office && html`<button class="px-btn" onClick=${() => open('people')}>${state.office.isAdmin ? '+ Invite' : 'People'}</button>`}
         <button class="px-btn" aria-label="Settings" onClick=${() => open('settings')}>⚙</button>
       </header>
 
@@ -199,11 +204,14 @@ function App() {
           here=${{ room: room ? room.name : 'Hallway', note: room ? room.note : 'Walk through a doorway to enter a room', near }} />
       </div>
 
-      ${!authReady && html`<${AuthModal} auth=${state.auth} />`}
+      ${!authReady && (['choose', 'pending'].includes(state.auth.status)
+        ? html`<${OfficeGate} state=${state} onCreated=${() => open('people')} />`
+        : html`<${AuthModal} auth=${state.auth} />`)}
+      ${authReady && modal?.kind === 'people' && html`<${InviteModal} state=${state} onClose=${close} />`}
       ${authReady && !profile && html`<${ProfileModal} profile=${null} defaultName=${SHARED ? state.auth.login : ''} />`}
       ${state.syncError && html`<div class="err toast" role="alert" onClick=${() => update(() => ({ syncError: '' }))}>${state.syncError} (click to dismiss)</div>`}
       ${modal?.kind === 'profile' && html`<${ProfileModal} profile=${profile} onClose=${close} />`}
-      ${modal?.kind === 'settings' && html`<${SettingsModal} state=${state} onClose=${() => { close(); prSync.refresh(); }} onEditProfile=${() => open('profile')} />`}
+      ${modal?.kind === 'settings' && html`<${SettingsModal} state=${state} onClose=${() => { close(); prSync.refresh(); }} onEditProfile=${() => open('profile')} onPeople=${() => open('people')} />`}
       ${modal?.kind === 'issue' && html`<${ReportIssueModal} state=${state} people=${people}
         onClose=${(issue) => { close(); if (issue) { onSelect('issue', issue.id); setTab('here'); } }} />`}
       ${modal?.kind === 'task' && html`<${AssignTaskModal} people=${people} assignee=${modal.data.assignee} onClose=${close} />`}

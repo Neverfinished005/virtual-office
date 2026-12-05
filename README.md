@@ -75,9 +75,10 @@ In the shared office, "Sign in with GitHub" provides the token, so nobody has to
 Two modes, picked by `js/config.js`:
 
 - **Demo** (config empty): data lives in the browser's `localStorage`, each person has their own copy.
-- **Shared office** (Supabase URL + anon key set): sign in with GitHub, only logins listed in
-  `allowed_logins` get in, tasks/issues/PRs/topic live in Postgres and update live for everyone,
-  and avatars of people online move in real time. Setup: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md).
+- **Shared offices** (Supabase URL + anon key set): sign in with GitHub, then create an office (you're its
+  admin) or join one with an invite link/code. Each office has its own people, tasks, issues, PRs, topic
+  and repo; only its members can see it. Admins can require approval for new people.
+  Changes update live and online avatars move in real time. Setup: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md).
 
 ## Code map
 
@@ -89,9 +90,11 @@ Two modes, picked by `js/config.js`:
 | `js/seed.js` | Demo people, tasks, issues, PRs |
 | `js/store.js` | App state (`getState/update/useStore`); localStorage in demo mode |
 | `js/config.js` | Supabase URL + anon key (empty = demo mode) |
-| `js/backend.js` | Supabase: GitHub sign-in, load/save sync, realtime changes, live avatars |
+| `js/backend.js` | Supabase: GitHub sign-in, create/join/switch offices, sync, realtime, live avatars |
+| `js/components/Offices.js` | Create or join screen, invite link/code, members and approvals |
+| `js/loop.js` | The issue → agent → PR → review loop and the "Needs you" list |
 | `js/github.js` | GitHub REST calls (PRs, branches, issues) |
-| `supabase/schema.sql` | Tables, access rules (RLS) and realtime setup; run once in Supabase |
+| `supabase/schema.sql` | Offices, members, items, access rules (RLS), invite codes, realtime; re-runnable |
 | `js/components/` | Map, side panel, modals, Raise PR |
 | `vendor/preact-htm.module.js` | Preact + htm 3.1.1, vendored, no build needed |
 | `vendor/supabase.js` | supabase-js 2.120.0 UMD build, vendored |

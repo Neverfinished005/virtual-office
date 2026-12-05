@@ -9,11 +9,8 @@ These steps take about 10 minutes and are all free.
 
 ## 2. Create the tables
 1. In the project: **SQL Editor → New query**.
-2. Paste all of [`supabase/schema.sql`](../supabase/schema.sql) and click **Run**.
-   The last line adds `neverfinished005` as the first member. Add teammates later with:
-   ```sql
-   insert into public.allowed_logins (login) values ('their-github-login');
-   ```
+2. Paste all of [`supabase/schema.sql`](../supabase/schema.sql) and click **Run**. It is safe to re-run
+   after pulling a newer version. People then create or join offices from the app; no SQL needed for invites.
 
 ## 3. Let people sign in with GitHub
 1. On GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App**

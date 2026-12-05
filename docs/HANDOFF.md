@@ -52,7 +52,7 @@ https://claude.ai/artifact/DZoaWi1DKEG9B53LuTWpkS
   (arm64 + x64), Windows msi + setup.exe, Linux AppImage/deb/rpm. Windows/Linux installers not yet opened on a real machine;
   arm64 dmg tested on the owner's Mac (launches, office renders); release published as Latest.
 
-### Shared office (Supabase) — live on localhost, tested 2026-12-04
+### Shared office (Supabase) — live on GitHub Pages and localhost, tested 2026-12-04
 - `js/backend.js`, `js/config.js`, `supabase/schema.sql`, setup guide `docs/SUPABASE_SETUP.md`.
 - Off until `js/config.js` has a URL + anon key; demo mode unchanged (re-tested, no console errors).
 - Sign in with GitHub (scope `read:user repo`; the provider token is reused for the GitHub API, so the
@@ -70,6 +70,19 @@ https://claude.ai/artifact/DZoaWi1DKEG9B53LuTWpkS
 - Known gaps: screenshots still stored inline (jsonb data URL), not a Storage bucket; desktop OAuth
   redirect (tauri://localhost) untested; AI agents not shown in shared mode yet (comes with the MCP server).
 
+### Separate offices (2026-12-04) — built and tested on localhost, NOT pushed yet
+- Mockup approved: https://claude.ai/artifact/LWueHBhhPbJ4pRcbt7CQp4
+- After GitHub sign-in: create an office (admin) or join with invite link `…/#join=CODE` / 8-char code.
+  Last office opens automatically; switch from the office name in the top bar. Admin: invite link + code,
+  new code, "ask me before someone new gets in" (pending → Let in / Decline, also in Needs you), remove members.
+- DB v2 (`supabase/schema.sql`, applied to the live project): `offices`, `office_members` (membership +
+  per-office profile), `items.office_id`; RPCs `create_office`, `join_office`, `new_invite_code`; triggers stop
+  non-admins changing admin rights/approval or office name/code. v1 data moved into "My office"; v1 tables dropped.
+- Tested: create office → invite screen, invite link joins, wrong code message, data isolation between two
+  offices, switching, deleted-office fallback, demo mode. Not tested: a second GitHub account (pending/approval,
+  presence between two people).
+- NOTE: the live Pages site still runs the v1 code against the v2 database, so it is broken until pushed.
+
 ### Written but NOT yet verified
 - Real GitHub mode (Settings → repo + token): list branches, create PR, request reviewers, create
   GitHub issue, sync open PRs every 60s. Test against a throwaway repo first.
@@ -85,7 +98,7 @@ through doorways (`route()` in world.js). Approvals sync as `items.kind = 'appro
 
 
 1. (Done: macOS arm64 dmg launched fine on owner's Mac; v0.1.0 published.)
-2. Push so the live site uses the shared office. Add teammates to `allowed_logins` and test presence with a 2nd person.
+2. **Push the offices work** (live site is on v1 code vs v2 DB until then). Then test with a 2nd GitHub account.
 3. P0 next: real GitHub sync of PR status, reviews and CI checks into `ci`/`review` fields (UI already shows them);
    MCP server for agents (needs Node, which this Mac lacks: decide TS-via-npx vs Python).
 - (Push, Pages check and desktop build are done; Supabase backend below is built and live.)
