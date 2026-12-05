@@ -30,6 +30,7 @@ Supabase: **Authentication → URL Configuration**
   - `https://neverfinished005.github.io/virtual-office/**`
   - `http://localhost:8000/**`
   - `tauri://localhost/**` and `http://tauri.localhost/**` (desktop app; not tested yet)
+  - `vscode://neverfinished005.virtual-office/**` (VS Code extension; add `cursor://…` too if you use Cursor)
 
 ## 5. Connect the app
 Supabase: **Project Settings → API** (or **Connect**). Copy the **Project URL** and the

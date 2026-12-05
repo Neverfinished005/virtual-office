@@ -1,13 +1,15 @@
 // Shared offices on Supabase: GitHub sign-in, create/join offices, data sync and live presence.
 // Does nothing unless js/config.js has a project URL and anon key (see SHARED).
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, PUBLIC_URL } from './config.js';
+import { IN_VSCODE, hostSession, toHost } from './host.js';
 import { SHARED } from './config-state.js';
 import { getState, applyRemote, setSyncHook } from './store.js';
 import { setOAuthToken } from './github.js';
 
 export const sb = SHARED
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+    // In VS Code the extension keeps the session, so the page doesn't store its own copy.
+    auth: { persistSession: !IN_VSCODE, autoRefreshToken: true, detectSessionInUrl: !IN_VSCODE, flowType: 'pkce' },
   })
   : null;
 
@@ -48,11 +50,13 @@ function readJoinLink() {
   history.replaceState(null, '', location.pathname + location.search);
 }
 
-export const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
+export const inviteLink = (code) => `${IN_VSCODE ? PUBLIC_URL : location.origin + location.pathname}#join=${code}`;
 
 // ---------- Auth ----------
 
 export function signIn() {
+  // In VS Code the extension opens GitHub in the browser and gives the session back to this page.
+  if (IN_VSCODE) return toHost({ type: 'signIn' });
   return sb.auth.signInWithOAuth({
     provider: 'github',
     // `repo` lets the app raise PRs and issues with your GitHub sign-in (no token to paste).
@@ -64,6 +68,10 @@ export async function signOut() {
   setOAuthToken('');
   localStorage.removeItem(LAST_OFFICE);
   await closeOffice();
+  if (IN_VSCODE) {
+    await sb.auth.signOut({ scope: 'local' });
+    return toHost({ type: 'signOut' }); // the extension forgets the session and reloads this page
+  }
   await sb.auth.signOut();
   location.reload();
 }
@@ -76,9 +84,18 @@ export function startBackend(initialPos) {
   sb.auth.onAuthStateChange((_event, session) => {
     // GitHub's token only arrives right after the OAuth redirect; keep it for the GitHub API.
     if (session?.provider_token) setOAuthToken(session.provider_token);
+    // Refreshed tokens go back to VS Code so the next start is still signed in.
+    if (IN_VSCODE && session) toHost({ type: 'session', session: { access_token: session.access_token, refresh_token: session.refresh_token } });
     // Supabase advises not to call other client methods inside this callback.
     setTimeout(() => onSession(session), 0);
   });
+  const given = IN_VSCODE && hostSession();
+  if (given) {
+    if (given.provider_token) setOAuthToken(given.provider_token);
+    sb.auth.setSession({ access_token: given.access_token, refresh_token: given.refresh_token }).then((r) => {
+      if (r.error) setAuth({ status: 'signedOut', notice: 'Please sign in again.' });
+    });
+  }
 }
 
 async function onSession(session) {

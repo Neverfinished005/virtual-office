@@ -70,7 +70,7 @@ https://claude.ai/artifact/DZoaWi1DKEG9B53LuTWpkS
 - Known gaps: screenshots still stored inline (jsonb data URL), not a Storage bucket; desktop OAuth
   redirect (tauri://localhost) untested; AI agents not shown in shared mode yet (comes with the MCP server).
 
-### Separate offices (2026-12-04) — built and tested on localhost, NOT pushed yet
+### Separate offices (2026-12-04) — pushed (bd9a649), live on Pages 2026-12-05
 - Mockup approved: https://claude.ai/artifact/LWueHBhhPbJ4pRcbt7CQp4
 - After GitHub sign-in: create an office (admin) or join with invite link `…/#join=CODE` / 8-char code.
   Last office opens automatically; switch from the office name in the top bar. Admin: invite link + code,
@@ -81,7 +81,18 @@ https://claude.ai/artifact/DZoaWi1DKEG9B53LuTWpkS
 - Tested: create office → invite screen, invite link joins, wrong code message, data isolation between two
   offices, switching, deleted-office fallback, demo mode. Not tested: a second GitHub account (pending/approval,
   presence between two people).
-- NOTE: the live Pages site still runs the v1 code against the v2 database, so it is broken until pushed.
+
+### VS Code extension (2026-12-05) — pushed, NOT yet tried inside VS Code
+- Owner picked "office in a VS Code tab" (over a sidebar list or a launcher).
+- `vscode-extension/` (plain JS, no deps): webview tab showing the web app, copied into `media/app` by
+  `.github/workflows/vscode.yml`, which packs `virtual-office.vsix` onto the `vscode-extension` release on every push.
+- Sign-in: the extension does Supabase OAuth with PKCE itself and returns to `vscode://neverfinished005.virtual-office/auth`
+  (added to Supabase redirect URLs). Session lives in VS Code secret storage and is put into the page as
+  `window.__VO_HOST`; `js/host.js` is the page side (sign-in/out, refreshed tokens, Needs-you count → status bar).
+  In VS Code the page doesn't persist the session itself. Invite links use `PUBLIC_URL` from `js/config.js`.
+- Tested: website unchanged; a fake-host page in Chrome opened the office with the handed-in session and sent
+  `needs`/`session` messages; invite link pointed to Pages. Not tested: the real VS Code webview (CSP, module
+  loading), the vscode:// callback, Cursor (`cursor://` would need its own redirect URL).
 
 ### Written but NOT yet verified
 - Real GitHub mode (Settings → repo + token): list branches, create PR, request reviewers, create
@@ -98,7 +109,7 @@ through doorways (`route()` in world.js). Approvals sync as `items.kind = 'appro
 
 
 1. (Done: macOS arm64 dmg launched fine on owner's Mac; v0.1.0 published.)
-2. **Push the offices work** (live site is on v1 code vs v2 DB until then). Then test with a 2nd GitHub account.
+2. Test offices with a 2nd GitHub account.
 3. P0 next: real GitHub sync of PR status, reviews and CI checks into `ci`/`review` fields (UI already shows them);
    MCP server for agents (needs Node, which this Mac lacks: decide TS-via-npx vs Python).
 - (Push, Pages check and desktop build are done; Supabase backend below is built and live.)
@@ -111,7 +122,8 @@ through doorways (`route()` in world.js). Approvals sync as `items.kind = 'appro
 5. **Agent connection**: an MCP server (TypeScript, stdio, run via `npx`) that Claude Code / Codex
    load, with tools like `get_my_tasks`, `update_task_status`, `report_issue`, `raise_pr`,
    `set_doing` (updates the agent's bubble in the office). Talks to Supabase.
-6. **VS Code extension**: my tasks/issues in the sidebar, report issue from the editor, auto Focus status.
+6. **VS Code extension**: install the .vsix and test sign-in in VS Code (see section above). Later: report issue from
+   a code selection, auto Focus status.
 7. Chat in rooms, proximity voice/video, admin roles & permissions, AI daily summary, editable topic of the day.
 8. Code signing (Apple Developer ID, Windows cert) so installers open without warnings.
 

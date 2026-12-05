@@ -49,6 +49,15 @@ The builds are not code-signed yet: macOS will ask you to right-click → Open t
 Windows SmartScreen will show "More info → Run anyway". Signing needs an Apple Developer account
 and a Windows code-signing certificate.
 
+## VS Code extension
+
+`vscode-extension/` opens the office in a VS Code tab (the web app is copied into it at build time).
+Sign-in goes through GitHub in your browser and comes back to VS Code (`vscode://neverfinished005.virtual-office/auth`,
+which must be in Supabase's redirect URLs). The status bar shows how many things need you.
+
+Every push to `main` that touches the app or the extension runs `.github/workflows/vscode.yml`, which puts
+`virtual-office.vsix` on the **VS Code extension** release. Install: Extensions → ⋯ → Install from VSIX…
+
 ## Features (current)
 
 - Pixel office with rooms per department, a Main Hall, a Lounge and an Issues & PRs room.
@@ -93,6 +102,8 @@ Two modes, picked by `js/config.js`:
 | `js/backend.js` | Supabase: GitHub sign-in, create/join/switch offices, sync, realtime, live avatars |
 | `js/components/Offices.js` | Create or join screen, invite link/code, members and approvals |
 | `js/loop.js` | The issue → agent → PR → review loop and the "Needs you" list |
+| `js/host.js` | Bridge to the VS Code extension (sign-in, session, Needs-you count) |
+| `vscode-extension/` | VS Code extension: webview tab, GitHub sign-in via `vscode://` callback, status bar |
 | `js/github.js` | GitHub REST calls (PRs, branches, issues) |
 | `supabase/schema.sql` | Offices, members, items, access rules (RLS), invite codes, realtime; re-runnable |
 | `js/components/` | Map, side panel, modals, Raise PR |

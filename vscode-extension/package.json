@@ -1,0 +1,20 @@
+{
+  "name": "virtual-office",
+  "displayName": "Virtual Office",
+  "description": "Your pixel office inside VS Code: see your team and AI agents, issues, PRs and what needs you.",
+  "version": "0.1.0",
+  "publisher": "neverfinished005",
+  "license": "SEE LICENSE IN README.md",
+  "icon": "icon.png",
+  "repository": { "type": "git", "url": "https://github.com/Neverfinished005/virtual-office" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished", "onUri"],
+  "contributes": {
+    "commands": [
+      { "command": "virtualOffice.open", "title": "Open Office", "category": "Virtual Office" },
+      { "command": "virtualOffice.signOut", "title": "Sign Out", "category": "Virtual Office" }
+    ]
+  }
+}

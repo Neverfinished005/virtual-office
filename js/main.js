@@ -4,6 +4,7 @@ import { SEED_PEOPLE } from './seed.js';
 import { SPAWN, DEPT_COLORS, DESKS, SPOTS, blocked, roomAt, route } from './world.js';
 import { needsMe } from './loop.js';
 import { SHARED } from './config-state.js';
+import { IN_VSCODE, toHost } from './host.js';
 import { startBackend, move, chooseOffice } from './backend.js';
 import { human } from './sprites.js';
 import { getToken, isRepo, listOpenPulls, toPr } from './github.js';
@@ -75,6 +76,7 @@ function App() {
   const asks = new Map((state.approvals || []).filter((a) => a.status === 'pending').map((a) => [a.agent, a.question]));
   const people = (SHARED ? sharedPeople(state) : SEED_PEOPLE).map((p) => (asks.has(p.id) ? { ...p, ask: asks.get(p.id) } : p));
   const needs = needsMe(state);
+  useEffect(() => { if (IN_VSCODE) toHost({ type: 'needs', count: needs.count }); }, [needs.count]);
   const [selected, setSelected] = useState(SHARED ? { type: 'none', id: '' } : { type: 'person', id: 'priya' });
   const [tab, setTab] = useState('needs');
   const [modal, setModal] = useState(null);

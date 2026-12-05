@@ -1,0 +1,51 @@
+name: VS Code extension
+
+# Packs vscode-extension/ (with the web app copied into media/app) into a .vsix and puts it on the
+# "vscode-extension" release, replacing the previous file. Install it with Extensions → ⋯ → Install from VSIX.
+on:
+  push:
+    branches: [main]
+    paths: ['vscode-extension/**', 'js/**', 'css/**', 'vendor/**', 'index.html', '.github/workflows/vscode.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vscode-extension
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Copy the web app into the extension
+        run: |
+          bash scripts/build-dist.sh
+          rm -rf vscode-extension/media
+          mkdir -p vscode-extension/media
+          cp -r dist vscode-extension/media/app
+
+      - name: Package
+        working-directory: vscode-extension
+        run: npx --yes @vscode/vsce@3 package --skip-license --out ../virtual-office.vsix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virtual-office-vsix
+          path: virtual-office.vsix
+
+      - name: Put it on the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view vscode-extension >/dev/null 2>&1 || gh release create vscode-extension \
+            --title "VS Code extension" --prerelease --target "$GITHUB_SHA" \
+            --notes "Latest Virtual Office extension for VS Code. Download virtual-office.vsix, then in VS Code: Extensions → ⋯ → Install from VSIX…"
+          gh release upload vscode-extension virtual-office.vsix --clobber
