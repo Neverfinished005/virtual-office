@@ -7,7 +7,7 @@ import { SHARED } from './config-state.js';
 import { IN_VSCODE, toHost } from './host.js';
 import { startBackend, move, chooseOffice } from './backend.js';
 import { human } from './sprites.js';
-import { getToken, isRepo, listOpenPulls, toPr } from './github.js';
+import { getToken, isRepo, listOpenPulls, mergePulls, toPr } from './github.js';
 import { OfficeMap } from './components/OfficeMap.js';
 import { SidePanel } from './components/SidePanel.js';
 import { AuthModal, ProfileModal, SettingsModal, ReportIssueModal, AssignTaskModal } from './components/Modals.js';
@@ -31,12 +31,7 @@ function usePrSync(state) {
     setLoading(true); setError('');
     try {
       const fresh = (await listOpenPulls(state.settings.repo)).map(toPr);
-      update((s) => ({
-        prs: [
-          ...fresh.map((f) => ({ ...f, linked: s.prs.find((p) => p.id === f.id)?.linked || '' })),
-          ...s.prs.filter((p) => p.source !== 'github'),
-        ],
-      }));
+      update((s) => ({ prs: mergePulls(fresh, s.prs) }));
     } catch (e) {
       setError(`GitHub: ${e.message}`);
     } finally { setLoading(false); }
