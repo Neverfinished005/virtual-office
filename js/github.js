@@ -63,3 +63,13 @@ export const toPr = (p) => ({
   author: p.user?.login, url: p.html_url, state: p.draft ? 'draft' : p.state, linked: '',
   reviewers: (p.requested_reviewers || []).map((r) => r.login), createdAt: p.created_at, source: 'github',
 });
+
+// A sync replaces the GitHub PRs. The list from GitHub has no office link, review or CI status,
+// so carry those over from the copy we already have.
+export const mergePulls = (fresh, current) => [
+  ...fresh.map((f) => {
+    const old = current.find((p) => p.id === f.id);
+    return old ? { ...f, linked: old.linked || '', review: old.review, ci: old.ci } : f;
+  }),
+  ...current.filter((p) => p.source !== 'github'),
+];

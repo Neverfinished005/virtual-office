@@ -35,4 +35,4 @@ export function timeAgo(iso) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+export const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 40).replace(/-$/, '');
